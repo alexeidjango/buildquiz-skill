@@ -186,3 +186,36 @@ def test_same_stem_sources_get_separate_previews(tmp_path):
     report = read_sources(tmp_path)
     pictures = [s for _, s in report.to_read]
     assert len(pictures) == 2 and len(set(pictures)) == 2 and all(s.exists() for s in pictures)
+
+
+def text_pdf(path, text):
+    """One-page PDF whose text layer is `text` (ASCII, Helvetica)."""
+    stream = f"BT /F1 12 Tf 40 760 Td ({text}) Tj ET".encode()
+    objs = [b"<< /Type /Catalog /Pages 2 0 R >>",
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+            b"/Resources << /Font << /F1 5 0 R >> >> >>",
+            b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for i, o in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % i + o + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1)
+    out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref)
+    path.write_bytes(bytes(out))
+
+
+def test_heading_plus_picture_page_is_read(tmp_path):
+    text_pdf(tmp_path / "d.pdf", "Photosynthesis in the leaf - a diagram " + "x" * 60)  # ~100 chars
+    report = read_sources(tmp_path)
+    t = text(tmp_path, "d.pdf.txt")
+    assert len(report.to_read) == 1
+    assert "Photosynthesis in the leaf" in t and "[TO READ: " in t  # text layer kept, marker added
+
+
+def test_text_page_is_not_read(tmp_path):
+    text_pdf(tmp_path / "d.pdf", "Recenica sa dovoljno teksta. " * 7)  # ~170 non-space chars
+    assert read_sources(tmp_path).to_read == []

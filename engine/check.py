@@ -1,7 +1,9 @@
-"""Bank check: integrity, source citations, pictures, script, term and book-item coverage, simulation size.
+"""Bank check: integrity, source citations, pictures, script, book-item coverage, area caps, simulation size.
 
 Usage: python check.py <quiz-folder> [--config PATH] [--area LETTERS]
 Exit 0 only when there are no problems. --area checks only those areas (other areas' files are not imported).
+Terms (terms.py) that no question asks about are printed as NOTE lines (topics left out), not problems;
+they never change the exit code.
 """
 import argparse
 import re
@@ -69,18 +71,13 @@ def check(quiz: Quiz, areas: str | None = None) -> list[str]:
     def in_scope(area):
         return areas is None or (area is not None and area in areas)
 
-    texts = [p["q"] for p in quiz.bank] + [p["opts"][i]["t"] for p in quiz.bank for i in p["ok"]
-                                           if 0 <= i < len(p["opts"])]
     for name, rx in quiz.terms.items():
         if not in_scope(quiz.term_area.get(name)):
             continue
         try:
-            r = re.compile(rx, re.IGNORECASE)
+            re.compile(rx)
         except re.error:
             problems.append(f"terms: {name}: invalid regex {rx!r}")
-            continue
-        if not any(r.search(s) for s in texts):
-            problems.append(f"terms: {name}: not covered by any question text or correct option")
 
     if quiz.items is not None:
         used = {i for p in quiz.bank for i in p.get("items", [])}
@@ -104,6 +101,10 @@ def check(quiz: Quiz, areas: str | None = None) -> list[str]:
     for g in cfg["areas"]:
         if in_scope(g) and not any(p["area"] == g for p in quiz.bank):
             problems.append(f"config: area {g} ({cfg['areas'][g]}) has no questions")
+    for g, n in (cfg["cap"] or {}).items():
+        have = sum(p["area"] == g for p in quiz.bank)
+        if in_scope(g) and have > n:
+            problems.append(f"cap: area {g} has {have} questions, cap {n}")
 
     if areas is None:
         sim = cfg["simulation"]
@@ -118,6 +119,24 @@ def check(quiz: Quiz, areas: str | None = None) -> list[str]:
             if n > have:
                 problems.append(f"config: simulation.mix.{g} = {n} but area {g} has {have} questions")
     return problems
+
+
+def notes(quiz: Quiz, areas: str | None = None) -> list[str]:
+    """Information only, never a problem: the in-scope terms no question asks about (topics left out)."""
+    texts = [p["q"] for p in quiz.bank] + [p["opts"][i]["t"] for p in quiz.bank for i in p["ok"]
+                                           if 0 <= i < len(p["opts"])]
+    out = []
+    for name, rx in quiz.terms.items():
+        area = quiz.term_area.get(name)
+        if areas is not None and (area is None or area not in areas):
+            continue
+        try:
+            r = re.compile(rx, re.IGNORECASE)
+        except re.error:
+            continue  # check() reports it as a problem
+        if not any(r.search(s) for s in texts):
+            out.append(f"terms: {name} ({area or '-'}): not in any question")
+    return out
 
 
 def summary(quiz: Quiz) -> str:
@@ -143,8 +162,11 @@ def main(argv: list[str] | None = None) -> int:
     except QuizError as e:
         print(f"ERROR {e}")
         return 1
-    problems = check(quiz, a.area.strip().upper() if a.area is not None else None)
+    scope = a.area.strip().upper() if a.area is not None else None
+    problems = check(quiz, scope)
     print(summary(quiz))
+    for n in notes(quiz, scope):
+        print(f"NOTE {n}")
     for p in problems:
         print(f"ERROR {p}")
     print("OK" if not problems else f"{len(problems)} problem(s)")

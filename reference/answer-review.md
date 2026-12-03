@@ -1,7 +1,9 @@
 # Answer reviewer prompt (step 7)
 
-One fresh subagent per area (two small areas may share one). Fill in every `<...>`. The reviewer never
-edits; its findings go to the area's writer via SendMessage.
+Exactly one fresh subagent per area (two small areas may share one), started with `model: "sonnet"` and a
+description starting `Review` (e.g. "Review area F answers"). It reads the area's sources once; never split
+an area into parts for several reviewers (each would re-read the same sources). Fill in every `<...>`. The
+reviewer never edits; its findings go to the area's writer via SendMessage.
 
 ---
 

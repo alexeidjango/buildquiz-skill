@@ -22,6 +22,17 @@ Write quiz files (`quiz.toml`, `terms.py`, `bank_*.py`) with the Write tool, nev
 the shell eats the backslashes in regexes. In `quiz.toml`, regexes go in single quotes
 (`citation = 'стр\. \d+'`).
 
+## Cost
+
+A run should use a small part of the user's usage limit:
+- If this session runs on Opus, say once at the start that a Sonnet session (`/model sonnet`) uses much
+  less of the usage limit, then carry on with the current model; do not switch it.
+- Every helper subagent (transcription, writers, reviewers) is started with `model: "sonnet"` in the Agent
+  call. Its Agent description starts with `Transcribe`, `Write` or `Review` (e.g. "Write area F
+  questions"): `python E/usage.py` groups the run's usage by these words.
+- The bank is capped (`[cap]`, step 3): it holds enough fresh questions to practise, not every fact.
+- Never repeat a step's work: one transcription round, one writer and one reviewer per area.
+
 ## Source rules (binding)
 
 - **Slides** (lecture decks, photographed slides, handouts, the textbook for school quizzes) are the only
@@ -48,7 +59,7 @@ the shell eats the backslashes in regexes. In `quiz.toml`, regexes go in single 
       quiz.toml                       settings (annotated example: reference/quiz.toml.example)
       bank.py                         exactly: from bank_api import Bank; B = Bank(); Q = B.q; BANK = B.questions
       bank_<area>.py                  one per area letter, lowercase (bank_k.py); starts `from bank import Q`
-      terms.py                        coverage terms, grouped by area: TERMS = {"K": {"name": r"regex"}, ...}
+      terms.py                        topics, to report what the cap leaves out: TERMS = {"K": {"name": r"regex"}, ...}
       items.py                        optional: ITEMS = {"K12": "K", "O53-2": "J"}  (book/key item -> area)
       images/<id>.jpg, images_<A>.json  pictures and how each was made
       <output>.html                   the built quiz (the file that is published)
@@ -68,14 +79,16 @@ Run `python E/read_sources.py <sources>`. It writes `_text/<file name>.txt`, e.g
 with subfolders mirrored (PDF per page `=== pN`, pptx per slide `=== sN`, docx, txt/md) and skips files
 whose .txt is newer than the source, so transcriptions survive reruns. It ignores folders starting with
 `.` or `_` and quiz folders. Every `READ <txt> <- <image>` line is a page Claude must read; every `ERROR`
-line must be resolved or reported.
+line must be resolved or reported. A PDF page or slide with under 150 characters of text is flagged even
+when it has a heading, so heading-plus-diagram slides are read in this first round, not later.
 
 **Needs reading** (scans, photos, picture-only slides). For each `READ` line, replace the
 `[TO READ: ...]` placeholder in that .txt with a transcription in the format of `reference/transcription.md`
 (page number, heading, main text with `**bold**`, side boxes and margin notes, handwriting
 `[HANDWRITTEN: ...]`, figures and labels, questions, notes). Use the preview `<x>.jpg` for layout and the
 full-resolution halves `<x>_a.jpg` / `<x>_b.jpg` for small text. Never guess: unreadable words become
-`[illegible]`. More than about 5 pages: parallel subagents with 5 pages each, given the
+`[illegible]`. More than about 5 pages: parallel subagents with 5 pages each, started with
+`model: "sonnet"` and a description starting `Transcribe` (e.g. "Transcribe deck 05 pages 7-20"), given the
 `reference/transcription.md` prompt. No Anthropic API; reading happens in this session.
 
 For photographed pages also write `_text/OVERVIEW.md`: a table of page number, photo, lesson; then
@@ -106,35 +119,44 @@ Show:
 - for a book or other non-slide source: the tag for off-source questions (`off_source_label`, e.g.
   „ван ових страна“ / "not in these pages"), since the default tag says "not on the slides";
 - the areas (2 to 7, one uppercase ASCII letter each, with a label) and the simulation (N random
-  questions, or a fixed mix per area); for an exam a cap on the bank size if wanted;
+  questions, or a fixed mix per area);
+- the bank size: a cap, by default 4 × the simulation size for an exam (30 questions → about 120), or a
+  cap per lesson / page range for a learning quiz; the number of key questions once duplicates across the
+  key lists are merged; and the split per area (by the amount of in-scope source text, each area at least
+  its merged key items, total = the cap), written to `[cap]` in `quiz.toml`. If the merged key items
+  exceed the cap, say so and let the user raise it;
 - the quiz folder (`<subject>/quiz-<slug>`) and title.
 
 Once confirmed, write the short design note `plans/<subject>/YYYY-MM-DD-quiz-<slug>.md` from
 `reference/quiz-design-note.md`, create the quiz folder with `quiz.toml` and `bank.py`, and continue without
 further stops.
 
-### 4. Coverage terms and book items
-- `terms.py`: every claim in the in-scope sources becomes a term with a regex that must match a question
-  text or a correct option. When transcriptions mark bold words, start from
-  `python E/read_sources.py <sources> --terms` (stem regexes, so inflected forms match), group the terms by
-  area and trim them by hand.
-- `items.py`: every question-like item in scope with its area: old key questions (`K12`), book review
-  questions (`O53-2`), exercises, test tasks (`T73-6`). Each must be covered by a question's `items=(...)`.
+### 4. Key items and topic terms
+- `items.py`: every question-like item in scope with its area, one id per distinct question (the same
+  question in several key lists is merged into one item): old key questions (`K12`), book review
+  questions (`O53-2`), exercises, test tasks (`T73-6`). Each must be covered by a question's `items=(...)`;
+  `check.py` fails otherwise.
+- `terms.py`: the in-scope topics, only to report which ones the capped bank leaves out (`check.py` prints
+  them as `NOTE` lines; they never fail). Where transcriptions mark bold words, start from
+  `python E/read_sources.py <sources> --terms` (stem regexes, so inflected forms match). Slides that kept
+  their own text layer carry no bold marks, so for them take the slide headings of each area instead (one
+  term per topic heading, a short stem regex); otherwise the report misses most topics. Group the terms
+  by area and trim lightly.
 
 ### 5. Write the bank
-One writer subagent per area, in parallel, with the prompt in `reference/area-writer.md` (filled in
-for the area: letter, pages, files, book items, reader, target count). Each writes only its own
-`bank_<area>.py`, makes its own pictures, and runs `python E/check.py <quiz> --area <A>` until it
-exits 0. `--area` imports only that area's file, so other writers' half-written files cannot break it.
-For a small bank (under ~60 questions) write it yourself.
+One writer subagent per area, in parallel, started with `model: "sonnet"` and a description starting
+`Write` (e.g. "Write area F questions"), with the prompt in `reference/area-writer.md` (filled in for the
+area: letter, pages, files, key/book items, reader, the area's cap). Fill order within the cap: every key
+item of the area first, then the most important slide facts not yet asked, up to the cap; no fact twice.
+Each writer writes only its own `bank_<area>.py`, makes its own pictures, and runs
+`python E/check.py <quiz> --area <A>` until it exits 0. `--area` imports only that area's file, so other
+writers' half-written files cannot break it. For a small bank (under ~60 questions) write it yourself.
 
 Rules for every question:
 - one `why` per option, 1-2 sentences for the agreed reader, citing the source so it matches `citation`;
 - wrong options plausible and taken from neighbouring content; never "all of the above" / "none of the
   above" (in any language), double negatives, or wording that gives the answer away;
 - exactly one defensible answer set; multi-answer only where natural (at most ~15 %);
-- every fact once; counts may exceed the estimate (a 7th-grade biology book: 279 vs ~185), fine for a
-  learning quiz;
 - with `cyrillic_only`, no Latin letters in visible text (allowed exceptions go in `latin_allowed`).
 
 Pictures (`img`): `python E/pictures.py <quiz> <A_id> <source-image> x0 y0 x1 y1 [--mask x0,y0,x1,y1,N]... [--number x,y,N]...`
@@ -147,11 +169,14 @@ Pictures (`img`): `python E/pictures.py <quiz> <A_id> <source-image> x0 y0 x1 y1
 
 ### 6. Mechanical check
 `python E/check.py <quiz>` must exit 0: integrity (3-7 options, no duplicates, at least one right and one
-wrong, no empty why, no repeated question+picture), citations, pictures present, script, every term
-covered, every book/key item covered, simulation not larger than the bank.
+wrong, no empty why, no repeated question+picture), citations, pictures present, script, every book/key
+item covered, no area above its cap, simulation not larger than the bank. Terms no question asks about
+print as `NOTE terms: ...` lines (topics left out because of the cap); they do not fail the check.
 
 ### 7. Independent verification
-One reviewer subagent per area (two small areas may share one) with `reference/answer-review.md`.
+Exactly one reviewer subagent per area (two small areas may share one), never split into parts, started
+with `model: "sonnet"` and a description starting `Review` (e.g. "Review area F answers"), with
+`reference/answer-review.md`.
 Reviewers read only `_text/`, the pictures and the original page images, and edit nothing. Send each
 finding list to that area's writer (SendMessage, so it keeps its context); it applies the fixes and
 reruns `check.py --area <A>`. Decide disputed findings yourself against the source. Then rerun the
@@ -171,8 +196,10 @@ conversation has not read), then publish `<quiz>/<output>` with `url` set to it,
 working. Never publish over another quiz's URL.
 
 ### 10. Report
-Questions per area and in total, pictures, everything marked `off_source`, `[illegible]` places,
-key/slide disagreements, judgment calls the user may want to check, and the link.
+Questions per area and in total (and the cap), pictures, everything marked `off_source`, `[illegible]`
+places, key/slide disagreements, judgment calls the user may want to check, the slide topics left out
+because of the cap (the `NOTE terms:` lines of `check.py`), and the link. End the report with the output
+of `python E/usage.py` (tokens per phase and each phase's share; an estimate).
 
 ## Rebuild
 

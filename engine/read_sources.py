@@ -22,6 +22,7 @@ from PIL import Image, ImageOps
 
 PLACEHOLDER = "[TO READ: {image}]"
 HEIC_ERROR = "[HEIC NOT CONVERTED: {file}]"
+MIN_CHARS = 150  # fewer non-space characters: the page is read as a picture (heading-plus-diagram slides)
 PREVIEW_MAX = 1600  # the preview fits 1600x1600; pictures.py coordinates are in this space
 HALF = 0.55  # _a = top 55 %, _b = bottom 55 % of the full-resolution page
 IMAGES = {".jpg", ".jpeg", ".png"}
@@ -152,7 +153,7 @@ def _sources(folder: Path):
                 yield root / f
 
 
-def read_sources(folder: Path, min_chars: int = 40) -> Report:
+def read_sources(folder: Path, min_chars: int = MIN_CHARS) -> Report:
     """Extract every source under folder into folder/_text/. See the module docstring."""
     folder = Path(folder)
     text_dir = folder / "_text"
@@ -250,8 +251,9 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Extract course materials into <folder>/_text/.")
     ap.add_argument("folder", type=Path, help="source folder (slides, keys, photos, ...)")
     ap.add_argument("--terms", action="store_true", help="print a TERMS block from **bold** words in _text/")
-    ap.add_argument("--min-chars", type=int, default=40,
-                    help="a PDF page/slide with fewer characters is read as a picture")
+    ap.add_argument("--min-chars", type=int, default=MIN_CHARS,
+                    help="a PDF page/slide with fewer characters is also read as a picture "
+                         "(heading-plus-diagram slides)")
     a = ap.parse_args(argv)
     if a.terms:
         print("TERMS = {")

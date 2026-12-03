@@ -1,8 +1,10 @@
+import tomllib
+
 import pytest
 
 from conftest import MINI, MINI_CYR, copy_quiz
 from bank_api import normalize
-from load import QuizError, load_quiz
+from load import QuizError, load_quiz, validate_config
 
 
 def test_loads_fixture():
@@ -147,3 +149,19 @@ def test_language_defaults_to_english(tmp_path):
     (q / "quiz.toml").write_text(BASE.replace('language = "sr-Latn"', 'language = "ru"'), encoding="utf-8")
     cfg = load_quiz(q).cfg
     assert cfg["language"] == "ru" and cfg["content_language"] == "ru"
+
+
+def base():
+    return tomllib.loads((MINI / "quiz.toml").read_text(encoding="utf-8"))
+
+
+def test_cap_validation():
+    cfg = base(); cfg["cap"] = {"A": 3, "B": 2}
+    assert validate_config(cfg)["cap"] == {"A": 3, "B": 2}
+    assert validate_config(base())["cap"] is None
+    for bad, part in (({"A": 3}, "B"), ({"A": 3, "B": 2, "Z": 1}, "Z"), ({"A": 0, "B": 2}, "A"),
+                      ({"A": True, "B": 2}, "A"), ({"A": "3", "B": 2}, "A"), ([3, 2], "table")):
+        cfg = base(); cfg["cap"] = bad
+        with pytest.raises(QuizError, match="cap") as e:
+            validate_config(cfg)
+        assert part in str(e.value)

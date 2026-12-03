@@ -78,6 +78,19 @@ def validate_config(cfg: dict) -> dict:
         if not isinstance(label, str) or not label.strip():
             raise QuizError(f"areas: label for {letter} must be a non-empty string")
 
+    cap = cfg.setdefault("cap", None)  # None: the bank is uncapped (quizzes made before [cap] existed)
+    if cap is not None:
+        if not isinstance(cap, dict):
+            raise QuizError("cap: must be a table area -> count")
+        for letter, n in cap.items():
+            if letter not in areas:
+                raise QuizError(f"cap: area {letter} is not in [areas]")
+            if not _positive_int(n):
+                raise QuizError(f"cap: count for {letter} must be an integer >= 1")
+        for letter in areas:
+            if letter not in cap:
+                raise QuizError(f"cap: area {letter} has no cap")
+
     sim = cfg.get("simulation")
     if not isinstance(sim, dict):
         raise QuizError("simulation: table required")

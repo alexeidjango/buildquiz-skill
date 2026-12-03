@@ -13,6 +13,7 @@ def test_example_config_loads():
     text = EXAMPLE.read_text(encoding="utf-8")
     cfg = validate_config(tomllib.loads(text))
     assert cfg["language"] and cfg["content_language"]
+    assert cfg["cap"] and "[cap]" in text
     for key in ("language", "content_language", "cyrillic_only", "latin_allowed", "off_source_label"):
         assert re.search(rf"^#? ?{key} =", text, re.M), key
 
@@ -39,3 +40,31 @@ def test_readme_explains_adding_a_language():
 def test_book_quizzes_set_off_source_label():
     steps = SKILL_MD[SKILL_MD.index("### 2."):SKILL_MD.index("### 4.")]
     assert "off_source_label" in steps and "book" in steps.lower()
+
+
+def test_helpers_run_on_sonnet():
+    assert SKILL_MD.count('model: "sonnet"') >= 3  # transcription, writers, reviewers
+    for word in ("Transcribe", "Write", "Review"):
+        assert f"`{word}" in SKILL_MD, word  # Agent descriptions usage.py groups by
+
+
+def test_checkpoint_sets_cap():
+    step3 = SKILL_MD[SKILL_MD.index("### 3."):SKILL_MD.index("### 4.")]
+    assert "[cap]" in step3 and "4 ×" in step3 and "merged" in step3
+
+
+def test_report_has_usage_and_left_out_topics():
+    step10 = SKILL_MD[SKILL_MD.index("### 10."):SKILL_MD.index("## Rebuild")]
+    assert "python E/usage.py" in step10 and "NOTE" in step10
+
+
+def test_writers_fill_a_cap():
+    writer = (SKILL / "reference" / "area-writer.md").read_text(encoding="utf-8")
+    for doc in (SKILL_MD, writer):
+        assert "cover every fact" not in doc.lower() and "every fact once" not in doc.lower()
+    assert "Your cap:" in writer
+
+
+def test_terms_for_text_layer_slides():
+    step4 = SKILL_MD[SKILL_MD.index("### 4."):SKILL_MD.index("### 5.")]
+    assert "slide headings" in step4 and "transcriptions" in step4

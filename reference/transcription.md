@@ -1,6 +1,7 @@
 # Transcription prompt (photographed or scanned pages)
 
-Give one subagent about 5 pages. Fill in the `<...>` parts. The section headings and marks below are fixed
+Give one subagent about 5 pages, started with `model: "sonnet"` and a description starting `Transcribe`.
+Fill in the `<...>` parts. The section headings and marks below are fixed
 English labels whatever the language of the page (`read_sources.py --terms` skips the `--- NOTES` section);
 the transcribed text itself stays in the page's own language and script.
 
@@ -20,7 +21,9 @@ Read all three for every page with the Read tool. (Pages of one scanned PDF shar
 gets all of them, so two helpers never edit the same file.)
 
 Replace each page's `[TO READ: ...]` line in its .txt (UTF-8) with the transcription below, keeping
-everything else in the file (e.g. the `=== pN` markers of a PDF):
+everything else in the file (e.g. the `=== pN` markers of a PDF). A flagged slide may already carry a short
+text layer above the marker (usually its heading, with the diagram as a picture): keep that text and put
+the transcription below it.
 
     === <photo or page name, e.g. IMG_8149> | page <printed page number, or ? if not visible>
     HEADING: <lesson or section heading(s) on this page, if any>
