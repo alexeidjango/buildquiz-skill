@@ -26,9 +26,10 @@ grade>. Built with /buildquiz (engine in `.claude/skills/buildquiz/engine`).
 - Citation format: <`P3, sl. N` / `стр. N` / `p. N`>; `citation = '<regex>'`.
 
 ## Coverage
-- `terms.py`: <how the terms were made, e.g. from bold words + slide claims>, about <N> terms.
-- `items.py`: <key questions / review questions / test tasks>, about <N> items.
-- Expected bank size: about <N> questions (may grow: every fact once).
+- Bank cap: <N> (<split per area, e.g. F = 20, P = 25>); key items after merging: <N>.
+- `items.py`: <key questions / review questions / test tasks>, <N> items (duplicates across lists merged).
+- `terms.py`: <how the terms were made, e.g. bold words of transcriptions + slide headings>, about <N> terms;
+  it reports left-out topics only.
 
 ## Areas and simulation
 <letter: label (pages)>, ... Simulation: <count N | mix {...}>, <pass_mark P | knowledge check>.

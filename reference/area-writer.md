@@ -1,6 +1,7 @@
 # Area writer prompt (step 5)
 
-One subagent per area, all started in parallel. Fill in every `<...>`. `E` =
+One subagent per area, all started in parallel, each with `model: "sonnet"` and a description starting
+`Write` (e.g. "Write area F questions"). Fill in every `<...>`. `E` =
 `<project root>\.claude\skills\buildquiz\engine`. The examples below show a Serbian Cyrillic book quiz and a
 Serbian Latin slides quiz; write the questions in the quiz's content language.
 
@@ -25,15 +26,20 @@ Quiz folder: <project root>\<subject>\quiz-<slug>\
   (run with no arguments for help). Ids MUST start with "<A>_" and be ASCII lowercase (e.g. <A>_paramecium).
   Coordinates are in the preview X.jpg; the source image is the original <photo / X.png>.
 - items.py: book/key items you must cover: <ids>. Tag questions with items=("<id>",).
-- terms.py: the terms in the "<A>" block must each appear in a question text or a correct option.
-- Check: `python E\check.py <quiz folder> --area <A>` must exit 0 at the end (no ERROR lines).
+- terms.py: the topics of the "<A>" block; one no question asks about is only reported (a NOTE line), it
+  does not fail the check.
+- Check: `python E\check.py <quiz folder> --area <A>` must exit 0 at the end (no ERROR lines; NOTE lines
+  are fine).
   Other helpers write the other areas' files at the same time; --area never imports them, so their
   half-written files cannot break your check.
 Do NOT edit any other file. If a tool seems broken, say so in your report instead of changing it.
 
-WHAT TO WRITE (aim for about <N> questions; more is fine if every fact needs it):
-- Cover every fact in your sources: main text, every side box, figure content, tables, and every review
-  question / key question / exercise listed above (turn each into one or more multiple-choice questions).
+WHAT TO WRITE:
+- Your cap: <N> questions (check.py fails above it). Fill order: first every key item listed above (one
+  question each unless it truly needs more), then the most important facts of your pages not already
+  asked, until the cap. Not every fact needs a question; no fact is asked twice.
+- Work from the transcriptions. Open page images only for questions with a picture, and open each picture
+  you make once to check it.
 - Mostly ONE correct answer out of 4 options. Several correct answers only where natural, max ~15 %.
 - Wrong options: plausible, taken from neighbouring material, never silly, never "all of the above" /
   "none of the above" (in any language: „све наведено“, „ништа од наведеног“), no double negatives, no
@@ -55,10 +61,10 @@ PICTURES (about <M> questions with pictures):
   circle, leave it empty and don't ask about it.
 - Photos of objects or organisms: crop WITHOUT the caption (it gives the answer away) and ask "What is
   shown in the picture?" (e.g. „Шта је приказано на слици?“) or a question about what is shown.
-- After EVERY pictures.py call, open the output image (Read tool) and check: the crop is right, no caption
+- After EVERY pictures.py call, open the output image once (Read tool) and check: the crop is right, no caption
   or label text giving away the answer remains visible, numbers sit on the right labels. Fix and rerun.
 
-WORKFLOW: read sources → plan the question list → make pictures → write bank_<a>.py →
+WORKFLOW: read sources → plan the question list within the cap → make pictures → write bank_<a>.py →
 `check.py --area <A>` → fix until exit 0 → re-read every question once against the source for
 correctness and ambiguity.
 

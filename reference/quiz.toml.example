@@ -33,3 +33,8 @@ pass_mark = 15                      # optional: pass mark. Without it the third 
                                     #   "Knowledge check" (score + message, no pass/fail)
 count = 30                          # either count: N random questions from the whole bank ...
 # mix = { K = 10, V = 10, B = 10 }  # ... or mix: a fixed number per area (not both)
+
+[cap]                               # optional: the most questions each area may hold; check.py fails above it.
+K = 45                              #   One count per area, total about 4 × the simulation (30 → about 120),
+V = 40                              #   split by the amount of source material; each area at least its merged
+B = 35                              #   key items. Omit the table for an uncapped bank.

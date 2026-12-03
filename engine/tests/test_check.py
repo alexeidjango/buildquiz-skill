@@ -2,7 +2,7 @@ import subprocess
 import sys
 
 from conftest import ENGINE, MINI, MINI_CYR
-from check import check, summary
+from check import check, notes, summary
 from load import load_quiz
 
 CHECK = ENGINE / "check.py"
@@ -89,11 +89,20 @@ def test_off_source_why_without_citation_ok():
     assert check(k) == []
 
 
-def test_uncovered_term():
+def test_uncovered_term_is_a_note():
     k = mini()
-    k.terms["nepostojeći"] = r"xyzzy"
+    k.terms["nepostojeći"] = r"xyzzy"; k.term_area["nepostojeći"] = "A"
+    assert check(k) == []
+    assert notes(k) == ["terms: nepostojeći (A): not in any question"]
+    assert notes(k, areas="B") == []
     k.term_area["nepostojeći"] = None
-    one(check(k), "terms: nepostojeći")
+    assert notes(k) == ["terms: nepostojeći (-): not in any question"]
+
+
+def test_cli_note_keeps_exit_0(mini_copy):
+    (mini_copy / "terms.py").write_text('TERMS = {"A": {"xyzzy": r"xyzzy"}}\n', encoding="utf-8")
+    r = subprocess.run([sys.executable, CHECK, str(mini_copy)], capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode == 0 and "NOTE terms: xyzzy (A)" in r.stdout, r.stdout
 
 
 def test_bad_term_regex():
@@ -199,3 +208,17 @@ def test_empty_area():
     k = mini()
     k.cfg["areas"]["C"] = "Treća oblast"
     one(check(k), "C")
+
+
+def test_cap_exceeded():
+    k = mini(); k.cfg["cap"] = {"A": 1, "B": 2}
+    one(check(k), "cap: area A has 2 questions, cap 1")
+
+
+def test_no_cap_is_uncapped():
+    k = mini(); assert k.cfg["cap"] is None and check(k) == []
+
+
+def test_cap_area_scope():
+    k = mini(); k.cfg["cap"] = {"A": 1, "B": 2}  # A (2 questions) is over its cap but out of scope
+    assert check(k, areas="B") == []
