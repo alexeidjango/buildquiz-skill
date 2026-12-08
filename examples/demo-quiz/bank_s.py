@@ -27,9 +27,9 @@ Q("S", "Why does the Moon shine?",
 Q("S", "Why do we always see the same side of the Moon?",
   [("It turns once on its axis in the same time as it orbits Earth",
     "Both take about 27.3 days, so the same side always faces Earth (notes §6).")],
-  [("It does not turn at all", "It does turn, once in about 27.3 days (notes §6)."),
-   ("Earth's shadow always hides the other side", "The same side faces Earth because of how the Moon turns (notes §6)."),
-   ("The other side never gets any sunlight", "The same side faces Earth because the Moon turns once per orbit (notes §6).")])
+  [("It does not turn at all, so one side always points at us", "It does turn, once in about 27.3 days (notes §6)."),
+   ("Earth's shadow always hides the far side from us", "The same side faces Earth because of how the Moon turns (notes §6)."),
+   ("The far side never gets any sunlight from the Sun", "The same side faces Earth because the Moon turns once per orbit (notes §6).")])
 
 Q("S", "About how often do the Moon's phases repeat?",
   [("About every 29.5 days", "The phases repeat about every 29.5 days (notes §6).")],

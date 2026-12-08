@@ -219,3 +219,59 @@ def test_heading_plus_picture_page_is_read(tmp_path):
 def test_text_page_is_not_read(tmp_path):
     text_pdf(tmp_path / "d.pdf", "Recenica sa dovoljno teksta. " * 7)  # ~170 non-space chars
     assert read_sources(tmp_path).to_read == []
+
+
+def deck_pdf(path, pages):
+    """Multi-page PDF; pages = [(text, [(x, y, w, h), ...]), ...]: a text layer and grey pictures (in points)."""
+    img = b"\x80\x80\x80" * 4  # a 2x2 grey RGB picture, shared by every placement
+    objs = [b"<< /Type /Catalog /Pages 2 0 R >>", None,
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            b"<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 "
+            b"/Length %d >>\nstream\n" % len(img) + img + b"\nendstream"]
+    kids = []
+    for text, rects in pages:
+        draw = "".join(f"q {w} 0 0 {h} {x} {y} cm /Im1 Do Q " for x, y, w, h in rects)
+        stream = f"{draw}BT /F1 12 Tf 40 760 Td ({text}) Tj ET".encode()
+        objs.append(b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream")
+        content = len(objs)
+        objs.append(b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents %d 0 R "
+                    b"/Resources << /Font << /F1 3 0 R >> /XObject << /Im1 4 0 R >> >> >>" % content)
+        kids.append(len(objs))
+    objs[1] = b"<< /Type /Pages /Kids [%s] /Count %d >>" % (b" ".join(b"%d 0 R" % k for k in kids), len(kids))
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for i, o in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % i + o + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1)
+    out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref)
+    path.write_bytes(bytes(out))
+
+
+LONG = "Recenica sa dovoljno teksta. " * 7  # ~170 non-space chars: enough text to count as a text page
+BACKGROUND = (0, 0, 612, 792)  # a full-page picture on every slide of the deck
+TABLE = (100, 200, 400, 300)  # a pasted table or chart, about a quarter of the page
+LOGO = (20, 760, 20, 20)  # a small picture, far under 5 % of the page
+
+
+def test_page_with_pasted_table_is_read(tmp_path):
+    deck_pdf(tmp_path / "d.pdf", [(LONG, [BACKGROUND]), (LONG, [BACKGROUND, TABLE]), (LONG, [BACKGROUND])])
+    report = read_sources(tmp_path)
+    assert [image.name for _, image in report.to_read] == ["d_p2.jpg"]
+    assert "Recenica sa dovoljno" in text(tmp_path, "d.pdf.txt").split("=== p2")[1]  # text layer kept
+
+
+def test_same_pictures_on_every_page_are_not_read(tmp_path):
+    deck_pdf(tmp_path / "d.pdf", [(LONG, [BACKGROUND, TABLE])] * 3)
+    assert read_sources(tmp_path).to_read == []
+
+
+def test_small_picture_is_not_content(tmp_path):
+    deck_pdf(tmp_path / "d.pdf", [(LONG, []), (LONG, [LOGO]), (LONG, [])])
+    assert read_sources(tmp_path).to_read == []
+
+
+def test_short_pdf_picture_is_read(tmp_path):
+    deck_pdf(tmp_path / "d.pdf", [(LONG, [TABLE])])  # one page: no deck to compare with
+    assert len(read_sources(tmp_path).to_read) == 1

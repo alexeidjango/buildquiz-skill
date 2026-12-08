@@ -68,3 +68,14 @@ def test_writers_fill_a_cap():
 def test_terms_for_text_layer_slides():
     step4 = SKILL_MD[SKILL_MD.index("### 4."):SKILL_MD.index("### 5.")]
     assert "slide headings" in step4 and "transcriptions" in step4
+
+
+def test_coverage_and_length_rules_documented():
+    step3 = SKILL_MD[SKILL_MD.index("### 3."):SKILL_MD.index("### 4.")]
+    assert "min_per_topic" in step3 and "2 ×" in step3 and "description" in step3
+    step6 = SKILL_MD[SKILL_MD.index("### 6."):SKILL_MD.index("### 7.")]
+    assert "min_per_topic" in step6 and "length" in step6
+    writer = (SKILL / "reference" / "area-writer.md").read_text(encoding="utf-8")
+    assert "ALWAYS two lists" in writer and "the reverse direction" in writer and "1.15x" in writer
+    rebuild = SKILL_MD[SKILL_MD.index("## Rebuild"):SKILL_MD.index("## Screen languages")]
+    assert "min_per_topic = 0" in rebuild and "max_answer_length_ratio = 0" in rebuild

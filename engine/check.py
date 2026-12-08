@@ -1,9 +1,12 @@
-"""Bank check: integrity, source citations, pictures, script, book-item coverage, area caps, simulation size.
+"""Bank check: integrity, source citations, pictures, script, book-item coverage, topic coverage, answer
+lengths, area caps, simulation size.
 
 Usage: python check.py <quiz-folder> [--config PATH] [--area LETTERS]
 Exit 0 only when there are no problems. --area checks only those areas (other areas' files are not imported).
-Terms (terms.py) that no question asks about are printed as NOTE lines (topics left out), not problems;
-they never change the exit code.
+Every topic (terms.py) must be asked by at least min_per_topic questions (quiz.toml, default 2). With
+min_per_topic = 0, topics no question asks about are only printed as NOTE lines and never change the exit code.
+A single-answer question whose correct option is more than max_answer_length_ratio (default 1.15) times as long
+as its longest wrong option (and at least LENGTH_SLACK characters longer) fails: the length gives it away.
 """
 import argparse
 import re
@@ -17,6 +20,7 @@ if str(ENGINE) not in sys.path:
 from load import Quiz, QuizError, load_quiz  # noqa: E402
 
 LATIN = re.compile(r"[A-Za-zČčĆćŠšĐđŽž]+")
+LENGTH_SLACK = 8  # short answers (numbers, single words) may differ by a few characters without a problem
 
 
 def _question(p: dict, cfg: dict, citation: re.Pattern, seen: set, images: Path) -> list[str]:
@@ -31,6 +35,13 @@ def _question(p: dict, cfg: dict, citation: re.Pattern, seen: set, images: Path)
     ok = p.get("ok") or []
     if not ok or any(not 0 <= i < len(opts) for i in ok) or len(set(ok)) >= len(opts):
         problems.append(f"{pid}: correct options {ok} (need at least one correct and one wrong)")
+    ratio = cfg["max_answer_length_ratio"]
+    if ratio and len(ok) == 1 and 0 <= ok[0] < len(opts) and len(opts) > 1:
+        right = len(texts[ok[0]].strip())
+        wrong = max(len(t.strip()) for i, t in enumerate(texts) if i != ok[0])
+        if right > ratio * wrong and right - wrong >= LENGTH_SLACK:
+            problems.append(f"{pid}: the correct option is {right / max(wrong, 1):.2f}x as long as the longest "
+                            f"wrong one (more than {ratio}): the length gives the answer away")
     for o in opts:
         why = o.get("why", "")
         if not why.strip():
@@ -79,6 +90,13 @@ def check(quiz: Quiz, areas: str | None = None) -> list[str]:
         except re.error:
             problems.append(f"terms: {name}: invalid regex {rx!r}")
 
+    need = cfg["min_per_topic"]
+    if need:
+        for name, (area, ids) in topic_questions(quiz, areas).items():
+            if len(ids) < need:
+                problems.append(f"terms: {name} ({area or '-'}): asked by {len(ids)} question(s)"
+                                + (f" ({', '.join(ids)})" if ids else "") + f", min_per_topic is {need}")
+
     if quiz.items is not None:
         used = {i for p in quiz.bank for i in p.get("items", [])}
         for i, area in quiz.items.items():
@@ -121,11 +139,11 @@ def check(quiz: Quiz, areas: str | None = None) -> list[str]:
     return problems
 
 
-def notes(quiz: Quiz, areas: str | None = None) -> list[str]:
-    """Information only, never a problem: the in-scope terms no question asks about (topics left out)."""
-    texts = [p["q"] for p in quiz.bank] + [p["opts"][i]["t"] for p in quiz.bank for i in p["ok"]
-                                           if 0 <= i < len(p["opts"])]
-    out = []
+def topic_questions(quiz: Quiz, areas: str | None = None) -> dict[str, tuple[str | None, list[str]]]:
+    """In-scope topic -> (its area, ids of the questions that ask about it). A question asks about a topic when the
+    topic's regex matches its text or one of its correct options; a topic grouped under an area counts only that
+    area's questions. Topics with an invalid regex are left out (check() reports them)."""
+    out = {}
     for name, rx in quiz.terms.items():
         area = quiz.term_area.get(name)
         if areas is not None and (area is None or area not in areas):
@@ -133,10 +151,21 @@ def notes(quiz: Quiz, areas: str | None = None) -> list[str]:
         try:
             r = re.compile(rx, re.IGNORECASE)
         except re.error:
-            continue  # check() reports it as a problem
-        if not any(r.search(s) for s in texts):
-            out.append(f"terms: {name} ({area or '-'}): not in any question")
+            continue
+        out[name] = (area, [p["id"] for p in quiz.bank
+                            if (area is None or p["area"] == area)
+                            and (r.search(p["q"]) or any(r.search(p["opts"][i]["t"]) for i in p["ok"]
+                                                         if 0 <= i < len(p["opts"])))])
     return out
+
+
+def notes(quiz: Quiz, areas: str | None = None) -> list[str]:
+    """Information only, never a problem. With min_per_topic = 0: the in-scope topics no question asks about
+    (topics left out). Otherwise uncovered topics are problems (check()) and there is nothing to note."""
+    if quiz.cfg["min_per_topic"]:
+        return []
+    return [f"terms: {name} ({area or '-'}): not in any question"
+            for name, (area, ids) in topic_questions(quiz, areas).items() if not ids]
 
 
 def summary(quiz: Quiz) -> str:

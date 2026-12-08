@@ -3,7 +3,7 @@
 Usage: python read_sources.py <source-folder>          extract; list images Claude must read (READ lines)
        python read_sources.py <source-folder> --terms  print a first TERMS block from **bold** words in _text/
 
-PDF (text per page, scanned pages rendered), docx, pptx (text per slide, pictures of near-empty slides),
+PDF (text per page; scanned pages and pages with pasted tables/charts rendered), docx, pptx (text per slide, pictures of near-empty slides),
 txt/md (copied), jpg/png (upright preview + full-resolution top/bottom halves), heic/heif (converted first).
 A .txt newer than its source is never rewritten, so transcriptions survive reruns.
 """
@@ -23,6 +23,8 @@ from PIL import Image, ImageOps
 PLACEHOLDER = "[TO READ: {image}]"
 HEIC_ERROR = "[HEIC NOT CONVERTED: {file}]"
 MIN_CHARS = 150  # fewer non-space characters: the page is read as a picture (heading-plus-diagram slides)
+BIG_IMAGE = 0.05  # an embedded picture covering at least this share of a PDF page counts as content
+DECK_PAGES = 3  # from this many pages on, pictures on every page (a background, a logo) are not content
 PREVIEW_MAX = 1600  # the preview fits 1600x1600; pictures.py coordinates are in this space
 HALF = 0.55  # _a = top 55 %, _b = bottom 55 % of the full-resolution page
 IMAGES = {".jpg", ".jpeg", ".png"}
@@ -82,16 +84,28 @@ def _marker(text_dir: Path, paths: list[Path]) -> str:
     return PLACEHOLDER.format(image=" | ".join(p.relative_to(text_dir).as_posix() for p in paths))
 
 
+def _big_images(page) -> int:
+    """How many embedded pictures cover at least BIG_IMAGE of the page."""
+    area = float(page.width * page.height) or 1.0
+    return sum((float(i["x1"]) - float(i["x0"])) * (float(i["bottom"]) - float(i["top"])) >= BIG_IMAGE * area
+               for i in page.images)
+
+
 def _pdf(src: Path, base: Path, text_dir: Path, min_chars: int) -> str:
     import pdfplumber
     lines = []
     with pdfplumber.open(src) as pdf:
+        big = [_big_images(page) for page in pdf.pages]
+        # A deck's background or logo is on every page: only pictures above the deck's least count are content.
+        usual = min(big) if len(big) >= DECK_PAGES else 0
         for n, page in enumerate(pdf.pages, 1):
             t = page.extract_text() or ""
             lines.append(f"=== p{n}")
             if t.strip():
                 lines.append(t)
-            if len(re.sub(r"\s", "", t)) < min_chars:
+            # Read as a picture: a page with little text (a scan, heading + diagram), or one that carries more
+            # big pictures than the deck's other pages (a table or chart pasted next to a long text layer).
+            if len(re.sub(r"\s", "", t)) < min_chars or big[n - 1] > usual:
                 image = page.to_image(resolution=150).original
                 b = base.with_name(f"{base.name}_p{n}")
                 b.parent.mkdir(parents=True, exist_ok=True)

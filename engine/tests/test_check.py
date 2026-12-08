@@ -1,5 +1,8 @@
 import subprocess
 import sys
+import tomllib
+
+import pytest
 
 from conftest import ENGINE, MINI, MINI_CYR
 from check import check, notes, summary
@@ -69,7 +72,7 @@ def test_same_question_different_picture_ok():
 
 def test_unknown_area():
     k = mini()
-    p = question(k, "Glavni grad")
+    p = question(k, "Koliko je x")  # not the question that covers topic B
     p["area"] = "Z"
     one(check(k), p["id"])
 
@@ -89,8 +92,8 @@ def test_off_source_why_without_citation_ok():
     assert check(k) == []
 
 
-def test_uncovered_term_is_a_note():
-    k = mini()
+def test_uncovered_term_is_a_note_with_min_per_topic_0():
+    k = mini(); k.cfg["min_per_topic"] = 0
     k.terms["nepostojeći"] = r"xyzzy"; k.term_area["nepostojeći"] = "A"
     assert check(k) == []
     assert notes(k) == ["terms: nepostojeći (A): not in any question"]
@@ -99,10 +102,79 @@ def test_uncovered_term_is_a_note():
     assert notes(k) == ["terms: nepostojeći (-): not in any question"]
 
 
-def test_cli_note_keeps_exit_0(mini_copy):
+def test_topic_below_min_per_topic_fails():
+    k = mini()  # the fixture sets min_per_topic = 1
+    k.terms["nepostojeći"] = r"xyzzy"; k.term_area["nepostojeći"] = "A"
+    one(check(k), "terms: nepostojeći (A): asked by 0 question(s), min_per_topic is 1")
+    assert notes(k) == []  # a problem, not a note
+    assert check(k, areas="B") == []  # out of scope
+
+
+def test_default_min_per_topic_is_2():
+    from load import MIN_PER_TOPIC, validate_config
+    cfg = tomllib.loads((MINI / "quiz.toml").read_text(encoding="utf-8"))
+    del cfg["min_per_topic"]
+    assert validate_config(cfg)["min_per_topic"] == MIN_PER_TOPIC == 2
+    k = mini(); k.cfg["min_per_topic"] = 2
+    one(check(k), "terms: glavni grad (B): asked by 1 question(s) (B002), min_per_topic is 2")  # crven: 2 questions
+
+
+def test_topic_counts_only_its_area_and_correct_options():
+    k = mini(); k.cfg["min_per_topic"] = 1
+    k.terms["novi sad"] = r"Novi Sad"; k.term_area["novi sad"] = "B"  # only in a wrong option
+    k.terms["beograd u A"] = r"Beograd"; k.term_area["beograd u A"] = "A"  # only in an area-B question
+    p = check(k)
+    assert sorted(x.split(":")[1].strip().split(" (")[0] for x in p) == ["beograd u A", "novi sad"], p
+
+
+def test_cli_coverage_exit_codes(mini_copy):
     (mini_copy / "terms.py").write_text('TERMS = {"A": {"xyzzy": r"xyzzy"}}\n', encoding="utf-8")
     r = subprocess.run([sys.executable, CHECK, str(mini_copy)], capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode == 1 and "ERROR terms: xyzzy (A)" in r.stdout, r.stdout
+    toml = mini_copy / "quiz.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace("min_per_topic = 1", "min_per_topic = 0"),
+                    encoding="utf-8")
+    r = subprocess.run([sys.executable, CHECK, str(mini_copy)], capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 0 and "NOTE terms: xyzzy (A)" in r.stdout, r.stdout
+
+
+def test_long_correct_option_fails():
+    k = mini()
+    p = question(k, "Glavni grad")
+    p["opts"][p["ok"][0]]["t"] = "Beograd, glavni grad i najveći grad Srbije"
+    one(check(k), f"{p['id']}: the correct option is")
+    k.cfg["max_answer_length_ratio"] = 0  # switched off
+    assert check(k) == []
+
+
+def test_long_correct_option_ok_when_close_or_short():
+    k = mini()
+    p = question(k, "Glavni grad")
+    p["opts"][p["ok"][0]]["t"] = "Beograd na Dunavu"  # 17 vs "Novi Sad" 8: 2.1x and 9 longer
+    one(check(k), p["id"])
+    p["opts"][p["ok"][0]]["t"] = "Beograd grad"  # 12 vs 8: 1.5x but only 4 characters longer
+    assert check(k) == []
+    p["opts"][p["ok"][0]]["t"] = "Beograd"
+    p["opts"][1]["t"] = "Novi Sad na Dunavu"  # a long wrong option never fails
+    assert check(k) == []
+
+
+def test_multi_answer_has_no_length_check():
+    k = mini()
+    p = question(k, "Koje su boje")
+    p["opts"][p["ok"][0]]["t"] = "crvena, kao na mnogim zastavama Evrope i sveta"
+    assert check(k) == []
+
+
+def test_config_validation_new_fields():
+    from load import QuizError, validate_config
+    base = tomllib.loads((MINI / "quiz.toml").read_text(encoding="utf-8"))
+    for field, bad in (("min_per_topic", -1), ("min_per_topic", True), ("min_per_topic", 1.5),
+                       ("max_answer_length_ratio", 0.5), ("max_answer_length_ratio", "1.2"),
+                       ("description", 7), ("description", "x" * 601)):
+        cfg = dict(base); cfg[field] = bad
+        with pytest.raises(QuizError, match=field):
+            validate_config(cfg)
 
 
 def test_bad_term_regex():

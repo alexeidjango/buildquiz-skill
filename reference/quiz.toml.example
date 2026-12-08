@@ -21,6 +21,14 @@ content_language = "sr-Latn"        # optional: the language the questions are w
 # off_source_label = "van ovih strana"  # optional: tag on off_source=True questions, in every screen language.
                                     #   Without it the tag comes from the screen language ("not on the slides").
                                     #   Book quizzes set it, e.g. „ван ових страна“ / "not in these pages".
+description = "A phone practice quiz in Serbian for a network-security course, second midterm: multiple-choice questions with an explanation for every option."
+                                    # optional: the page's search text (meta claude:search), 2-4 plain sentences on
+                                    #   what the page is and what a person does in it, at most 600 characters.
+                                    #   Without it build.py makes one from heading, subtitle, intro and the modes.
+# min_per_topic = 2                 # optional: every topic in terms.py must be asked by at least this many questions
+                                    #   of its area (default 2); 0 = topics left out are only printed as NOTE lines
+# max_answer_length_ratio = 1.15    # optional: a single answer more than this times as long as the longest wrong
+                                    #   option fails the check (default 1.15); 0 switches the check off
 artifact = ""                       # filled in after the first publish; rebuilds publish to this URL
 
 [areas]                             # 2 to 7 areas; one uppercase ASCII letter each; order = button order
@@ -35,6 +43,6 @@ count = 30                          # either count: N random questions from the 
 # mix = { K = 10, V = 10, B = 10 }  # ... or mix: a fixed number per area (not both)
 
 [cap]                               # optional: the most questions each area may hold; check.py fails above it.
-K = 45                              #   One count per area, total about 4 × the simulation (30 → about 120),
-V = 40                              #   split by the amount of source material; each area at least its merged
-B = 35                              #   key items. Omit the table for an uncapped bank.
+K = 45                              #   One count per area: the larger of 2 × the area's topics + its merged key
+V = 40                              #   items, and its share of about 4 × the simulation (30 → about 120) split by
+B = 35                              #   the amount of source material. Omit the table for an uncapped bank.

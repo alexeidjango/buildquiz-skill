@@ -9,6 +9,8 @@ language = "ru"
 content_language = "sr-Cyrl"
 cyrillic_only = true
 
+min_per_topic = 1  # the fixture banks are tiny: one question per topic
+
 [areas]
 A = "Прва област"
 B = "Друга област"

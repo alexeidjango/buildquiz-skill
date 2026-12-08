@@ -7,6 +7,8 @@ output = "quiz_mini.html"
 citation = '\bP1\b'
 language = "sr-Latn"
 
+min_per_topic = 1  # the fixture banks are tiny: one question per topic
+
 [areas]
 A = "Prva oblast"
 B = "Druga oblast"
