@@ -197,3 +197,34 @@ def test_no_old_names_in_repo():
             for m in OLD.finditer(name):
                 hits.append(f"{p.relative_to(SKILL)}:{n}: {m.group(0)}")
     assert hits == []
+
+
+def _search_meta(out):
+    m = re.search(r'<meta name="claude:search" content="([^"]*)">', out)
+    assert m, "no claude:search meta"
+    return html.unescape(m.group(1))
+
+
+def test_search_meta_made_from_the_quiz():
+    out, quiz = build()
+    text = _search_meta(out)
+    assert re.match(r'<title>[^<]*</title>\n<meta name="claude:search" ', out)  # right after the title
+    assert text.startswith("Mini, Probni kviz: a phone practice quiz with 4 multiple-choice questions")
+    assert quiz.cfg["intro"] in text and "exam simulation of 3 questions with a pass mark" in text
+    assert len(text) <= 600
+
+
+def test_search_meta_from_description_escaped():
+    quiz = load_quiz(MINI)
+    quiz.cfg["description"] = 'A quiz with "quotes" & <tags>\n  over two lines.'
+    out = build_html(quiz.cfg, quiz.bank, quiz.folder)
+    assert _search_meta(out) == 'A quiz with "quotes" & <tags> over two lines.'
+    assert "<tags>" not in out.split("</title>")[1].split(">", 1)[0]
+
+
+def test_search_meta_long_intro_is_cut():
+    quiz = load_quiz(MINI)
+    quiz.cfg["intro"] = "Reč " * 400
+    quiz.cfg["simulation"] = {"count": 3}  # no pass mark: a knowledge check
+    text = _search_meta(build_html(quiz.cfg, quiz.bank, quiz.folder))
+    assert len(text) <= 600 and "…" in text and text.endswith("a knowledge check of 3 questions with a score.")

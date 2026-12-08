@@ -14,6 +14,9 @@ LANG_DIR = ENGINE / "lang"
 REQUIRED = ("title", "heading", "subtitle", "intro", "storage_key", "output", "citation")
 LANGUAGE_TAG = re.compile(r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})*")  # used with fullmatch; subtags as BCP 47 sizes them
 QUIZ_MODULES = ("bank", "terms", "items")
+MIN_PER_TOPIC = 2  # every topic in terms.py is asked by at least this many questions (check.py fails otherwise)
+MAX_ANSWER_LENGTH_RATIO = 1.15  # a single answer this much longer than every wrong option gives itself away
+DESCRIPTION_MAX = 600  # the page's search text (claude:search) stays under this
 
 
 def available_languages() -> list[str]:
@@ -65,6 +68,17 @@ def validate_config(cfg: dict) -> dict:
             raise QuizError(f"{field}: must be a string")
     cfg.setdefault("off_source_label", None)  # None: the tag comes from the screen language and switches with it
     cfg.setdefault("artifact", "")
+    description = cfg.setdefault("description", "")  # "": build.py makes the page's search text from the intro
+    if not isinstance(description, str):
+        raise QuizError("description: must be a string")
+    if len(description) > DESCRIPTION_MAX:
+        raise QuizError(f"description: {len(description)} characters, at most {DESCRIPTION_MAX}")
+    per_topic = cfg.setdefault("min_per_topic", MIN_PER_TOPIC)
+    if not isinstance(per_topic, int) or isinstance(per_topic, bool) or per_topic < 0:
+        raise QuizError("min_per_topic: must be an integer >= 0 (0 = topics left out are only reported)")
+    ratio = cfg.setdefault("max_answer_length_ratio", MAX_ANSWER_LENGTH_RATIO)
+    if isinstance(ratio, bool) or not isinstance(ratio, (int, float)) or not (ratio == 0 or ratio >= 1):
+        raise QuizError("max_answer_length_ratio: must be a number >= 1, or 0 to switch the check off")
     allowed = cfg.setdefault("latin_allowed", [])
     if not isinstance(allowed, list) or not all(isinstance(x, str) for x in allowed):
         raise QuizError("latin_allowed: must be a list of strings")

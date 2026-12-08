@@ -29,7 +29,7 @@ grade>. Built with /buildquiz (engine in `.claude/skills/buildquiz/engine`).
 - Bank cap: <N> (<split per area, e.g. F = 20, P = 25>); key items after merging: <N>.
 - `items.py`: <key questions / review questions / test tasks>, <N> items (duplicates across lists merged).
 - `terms.py`: <how the terms were made, e.g. bold words of transcriptions + slide headings>, about <N> terms;
-  it reports left-out topics only.
+  each asked by at least <min_per_topic, default 2> questions (check.py fails otherwise).
 
 ## Areas and simulation
 <letter: label (pages)>, ... Simulation: <count N | mix {...}>, <pass_mark P | knowledge check>.

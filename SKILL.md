@@ -30,7 +30,8 @@ A run should use a small part of the user's usage limit:
 - Every helper subagent (transcription, writers, reviewers) is started with `model: "sonnet"` in the Agent
   call. Its Agent description starts with `Transcribe`, `Write` or `Review` (e.g. "Write area F
   questions"): `python E/usage.py` groups the run's usage by these words.
-- The bank is capped (`[cap]`, step 3): it holds enough fresh questions to practise, not every fact.
+- The bank is capped (`[cap]`, step 3): every topic is asked at least twice (`min_per_topic`), not every
+  fact.
 - Never repeat a step's work: one transcription round, one writer and one reviewer per area.
 
 ## Source rules (binding)
@@ -59,14 +60,15 @@ A run should use a small part of the user's usage limit:
       quiz.toml                       settings (annotated example: reference/quiz.toml.example)
       bank.py                         exactly: from bank_api import Bank; B = Bank(); Q = B.q; BANK = B.questions
       bank_<area>.py                  one per area letter, lowercase (bank_k.py); starts `from bank import Q`
-      terms.py                        topics, to report what the cap leaves out: TERMS = {"K": {"name": r"regex"}, ...}
+      terms.py                        topics, each asked by >= min_per_topic questions: TERMS = {"K": {"name": r"regex"}, ...}
       items.py                        optional: ITEMS = {"K12": "K", "O53-2": "J"}  (book/key item -> area)
       images/<id>.jpg, images_<A>.json  pictures and how each was made
       <output>.html                   the built quiz (the file that is published)
 
 A question: `Q("K", "text", [(correct, why), ...], [(wrong, why), ...], note=, items=("K12",), off_source=, code=, img=)`.
-Correct options first; more than one correct = multi-answer (scored all-or-nothing). Ids are assigned
-per area in file order (K001, K002, ...).
+Always two lists: the correct options, then the wrong ones (never one combined list or a wrapper around `Q`).
+More than one correct = multi-answer (scored all-or-nothing). Ids are assigned per area in file order
+(K001, K002, ...).
 
 ## Pipeline
 
@@ -80,7 +82,9 @@ with subfolders mirrored (PDF per page `=== pN`, pptx per slide `=== sN`, docx, 
 whose .txt is newer than the source, so transcriptions survive reruns. It ignores folders starting with
 `.` or `_` and quiz folders. Every `READ <txt> <- <image>` line is a page Claude must read; every `ERROR`
 line must be resolved or reported. A PDF page or slide with under 150 characters of text is flagged even
-when it has a heading, so heading-plus-diagram slides are read in this first round, not later.
+when it has a heading, so heading-plus-diagram slides are read in this first round, not later. A PDF page
+that carries more big pictures (at least 5 % of the page) than the deck's other pages is flagged too, even
+with a long text layer: tables, charts and worksheets pasted as pictures next to text.
 
 **Needs reading** (scans, photos, picture-only slides). For each `READ` line, replace the
 `[TO READ: ...]` placeholder in that .txt with a transcription in the format of `reference/transcription.md`
@@ -120,34 +124,38 @@ Show:
   „ван ових страна“ / "not in these pages"), since the default tag says "not on the slides";
 - the areas (2 to 7, one uppercase ASCII letter each, with a label) and the simulation (N random
   questions, or a fixed mix per area);
-- the bank size: a cap, by default 4 × the simulation size for an exam (30 questions → about 120), or a
-  cap per lesson / page range for a learning quiz; the number of key questions once duplicates across the
-  key lists are merged; and the split per area (by the amount of in-scope source text, each area at least
-  its merged key items, total = the cap), written to `[cap]` in `quiz.toml`. If the merged key items
-  exceed the cap, say so and let the user raise it;
+- the bank size: every in-scope topic is asked by at least 2 questions (`min_per_topic`, default 2; the
+  topics are the slide headings / bold terms of step 4, counted per area now). Each area's cap is the
+  larger of: 2 × its topics plus its merged key items, and its share of 4 × the simulation size for an exam
+  (30 questions → about 120) or of a cap per lesson / page range for a learning quiz. Give the number of
+  key questions once duplicates across the key lists are merged, and the split per area, written to
+  `[cap]` in `quiz.toml`;
 - the quiz folder (`<subject>/quiz-<slug>`) and title.
 
 Once confirmed, write the short design note `plans/<subject>/YYYY-MM-DD-quiz-<slug>.md` from
 `reference/quiz-design-note.md`, create the quiz folder with `quiz.toml` and `bank.py`, and continue without
-further stops.
+further stops. Put a `description` in `quiz.toml`: two to four plain sentences on what the page is and what a
+person does in it (the page's search text; without it build.py makes one from the intro).
 
 ### 4. Key items and topic terms
 - `items.py`: every question-like item in scope with its area, one id per distinct question (the same
   question in several key lists is merged into one item): old key questions (`K12`), book review
   questions (`O53-2`), exercises, test tasks (`T73-6`). Each must be covered by a question's `items=(...)`;
   `check.py` fails otherwise.
-- `terms.py`: the in-scope topics, only to report which ones the capped bank leaves out (`check.py` prints
-  them as `NOTE` lines; they never fail). Where transcriptions mark bold words, start from
+- `terms.py`: the in-scope topics; `check.py` fails until each is asked by at least `min_per_topic`
+  questions of its area (the regex matches the question text or a correct option). Where transcriptions
+  mark bold words, start from
   `python E/read_sources.py <sources> --terms` (stem regexes, so inflected forms match). Slides that kept
   their own text layer carry no bold marks, so for them take the slide headings of each area instead (one
-  term per topic heading, a short stem regex); otherwise the report misses most topics. Group the terms
-  by area and trim lightly.
+  term per topic heading, a short stem regex that also matches inflected forms); otherwise the check
+  misses most topics. Group the terms by area and trim lightly.
 
 ### 5. Write the bank
 One writer subagent per area, in parallel, started with `model: "sonnet"` and a description starting
 `Write` (e.g. "Write area F questions"), with the prompt in `reference/area-writer.md` (filled in for the
 area: letter, pages, files, key/book items, reader, the area's cap). Fill order within the cap: every key
-item of the area first, then the most important slide facts not yet asked, up to the cap; no fact twice.
+item of the area first, then two questions for every topic of `terms.py`, then the most important slide
+facts not yet asked, up to the cap; no fact twice.
 Each writer writes only its own `bank_<area>.py`, makes its own pictures, and runs
 `python E/check.py <quiz> --area <A>` until it exits 0. `--area` imports only that area's file, so other
 writers' half-written files cannot break it. For a small bank (under ~60 questions) write it yourself.
@@ -157,6 +165,11 @@ Rules for every question:
 - wrong options plausible and taken from neighbouring content; never "all of the above" / "none of the
   above" (in any language), double negatives, or wording that gives the answer away;
 - exactly one defensible answer set; multi-answer only where natural (at most ~15 %);
+- a topic's second question tests another fact of it, or, where the slide states one fact, another angle
+  (a scenario, the reverse direction, a contrast with a neighbouring item), never the same fact reworded;
+- the correct option is not the longest by far: `check.py` fails a single answer more than
+  `max_answer_length_ratio` (default 1.15) times as long as the longest wrong option; trim it or make the
+  wrong options as specific; absolutes ("only", "always") never only in the wrong options;
 - with `cyrillic_only`, no Latin letters in visible text (allowed exceptions go in `latin_allowed`).
 
 Pictures (`img`): `python E/pictures.py <quiz> <A_id> <source-image> x0 y0 x1 y1 [--mask x0,y0,x1,y1,N]... [--number x,y,N]...`
@@ -170,8 +183,9 @@ Pictures (`img`): `python E/pictures.py <quiz> <A_id> <source-image> x0 y0 x1 y1
 ### 6. Mechanical check
 `python E/check.py <quiz>` must exit 0: integrity (3-7 options, no duplicates, at least one right and one
 wrong, no empty why, no repeated question+picture), citations, pictures present, script, every book/key
-item covered, no area above its cap, simulation not larger than the bank. Terms no question asks about
-print as `NOTE terms: ...` lines (topics left out because of the cap); they do not fail the check.
+item covered, every topic asked by at least `min_per_topic` questions, no single answer given away by its
+length, no area above its cap, simulation not larger than the bank. With `min_per_topic = 0` (older
+quizzes) topics no question asks about only print as `NOTE terms: ...` lines.
 
 ### 7. Independent verification
 Exactly one reviewer subagent per area (two small areas may share one), never split into parts, started
@@ -190,22 +204,27 @@ switches through every screen language.
 ### 9. Publish
 New quiz: follow the Artifact tool's own instructions for a new page (its `quickstart` / design guidance),
 then publish `<quiz>/<output>` as a new private artifact with an `icon` (e.g. "quiz") and a one-line
-`description`, and write the returned URL into `artifact` in `quiz.toml`.
+`description`, and write the returned URL into `artifact` in `quiz.toml`. The built page already carries
+its search text (`<meta name="claude:search">`, from `description`).
 Rebuild: first `read` the stored `artifact` URL with the Artifact tool (it refuses a publish to a URL this
 conversation has not read), then publish `<quiz>/<output>` with `url` set to it, so the phone link keeps
 working. Never publish over another quiz's URL.
 
 ### 10. Report
 Questions per area and in total (and the cap), pictures, everything marked `off_source`, `[illegible]`
-places, key/slide disagreements, judgment calls the user may want to check, the slide topics left out
-because of the cap (the `NOTE terms:` lines of `check.py`), and the link. End the report with the output
-of `python E/usage.py` (tokens per phase and each phase's share; an estimate).
+places, key/slide disagreements, judgment calls the user may want to check, the topics with the fewest
+questions (with `min_per_topic = 0`: the `NOTE terms:` lines of `check.py`), and the link. End the report
+with the output of `python E/usage.py` (tokens per phase and each phase's share; an estimate).
 
 ## Rebuild
 
 "/buildquiz rebuild <quiz folder>": skip steps 1-5; run `check.py`, `build.py`, `render_check.py`, then
 publish to the URL in `quiz.toml` (step 9). This is how engine fixes reach a quiz. Pictures can be
 regenerated with `python E/pictures.py <quiz> --rebuild`.
+
+A quiz made before `min_per_topic` and the answer-length check may fail them on a rebuild. Tell the user
+and let them choose: add questions (steps 5-7 for the missing topics, then bump `storage_key`), or keep
+the old behaviour with `min_per_topic = 0` and/or `max_answer_length_ratio = 0` in its `quiz.toml`.
 
 Question ids are positions within an area (K001, K002, ...), and the phone keeps progress by id. If a
 question was added, deleted or moved since the last publish, bump `storage_key` (e.g. `-v1` → `-v2`)

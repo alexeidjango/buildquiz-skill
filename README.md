@@ -112,11 +112,12 @@ improvements to old quizzes.
 - A question whose answer can only be checked by running code is not written; you are told instead.
 - HEIC photos that Windows cannot convert are reported. The fallback (the `pillow-heif` package) is
   installed only with your permission.
-- The bank is capped (`[cap]` in `quiz.toml`, by default about 4 simulations' worth): old exam questions
-  go in first, slide material fills the rest. Topics left out are listed in the final report, which ends
+- The bank is capped (`[cap]` in `quiz.toml`): old exam questions go in first, then every topic is asked
+  at least twice (`min_per_topic`), then slide material fills the rest. The check also fails a correct
+  answer that is much longer than the wrong ones, so length never gives it away. The final report ends
   with the run's usage per phase. Helper subagents run on Sonnet to save the usage limit.
-- Each quiz folder holds `quiz.toml` (settings), `bank_<area>.py` (questions), `terms.py` (topics, to
-  report what the cap leaves out), optional `items.py` (key and book items that must be covered),
+- Each quiz folder holds `quiz.toml` (settings), `bank_<area>.py` (questions), `terms.py` (topics, each
+  asked at least `min_per_topic` times), optional `items.py` (key and book items that must be covered),
   `images/` (pictures) and the built HTML. `reference/quiz.toml.example` explains every setting.
 
 ## Adding a screen language
@@ -141,12 +142,12 @@ Every quiz built afterwards offers the new language in its switcher, and `langua
 
 | Tool | Does |
 |---|---|
-| `read_sources.py <sources>` | extracts text into `_text/` (PDF, docx, pptx, txt/md), prepares photos and scans for reading (upright preview + full-resolution halves), converts HEIC; never overwrites a transcription. Pages and slides with under 150 characters of text are read as pictures too (`--min-chars`, default 150) |
+| `read_sources.py <sources>` | extracts text into `_text/` (PDF, docx, pptx, txt/md), prepares photos and scans for reading (upright preview + full-resolution halves), converts HEIC; never overwrites a transcription. Pages and slides with under 150 characters of text are read as pictures too (`--min-chars`, default 150), and so are PDF pages with more big pictures than the deck's other pages (pasted tables and charts) |
 | `read_sources.py <sources> --terms` | a first list of topic terms from **bold** words in transcriptions |
 | `pictures.py <quiz> <id> <image> x0 y0 x1 y1 [--mask ...] [--number ...]` | cuts a picture from a page and covers labels with numbers; `--rebuild` rebuilds all pictures |
-| `check.py <quiz> [--area X]` | checks the bank: integrity, citations, pictures, script, key/book item coverage, area caps, simulation size; prints topics no question asks about as `NOTE` lines |
+| `check.py <quiz> [--area X]` | checks the bank: integrity, citations, pictures, script, key/book item coverage, every topic asked at least `min_per_topic` times, no answer given away by its length, area caps, simulation size |
 | `usage.py [<project root>] [--session ID]` | tokens per phase (main, transcribe, write, review) of a run, read from its local Claude Code session logs; shares are an estimate |
-| `build.py <quiz>` | builds the single-file quiz from `template.html` and `lang/*.json` |
+| `build.py <quiz>` | builds the single-file quiz from `template.html` and `lang/*.json`, with its search text (`description`) |
 | `render_check.py <built.html>` | plays every mode and every screen language in headless Edge (with and without storage, no network) |
 
 `reference/` holds the prompts for page transcription, area writers and answer reviewers, the per-quiz

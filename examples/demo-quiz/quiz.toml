@@ -9,6 +9,8 @@ output = "demo.html"
 citation = 'notes §\d+'
 language = "en"
 
+min_per_topic = 1  # a tiny demo: one question per topic; real quizzes keep the default 2
+
 [areas]
 P = "Planets"
 S = "The Sun and the Moon"
