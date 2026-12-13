@@ -4,7 +4,8 @@ A Claude Code skill that turns a folder of course materials (lecture slides, old
 photographed book pages, Word and PowerPoint files) into a practice quiz you run on your phone. Claude
 reads the sources, agrees the scope with you once, writes the questions with an explanation and a source
 citation for every option, checks them mechanically and with independent reviewers, and publishes the quiz
-as a private Claude artifact (one offline HTML page).
+as a Claude artifact (one offline HTML page), public unless you ask for a private one,
+with a QR code of its link printed in the terminal.
 
 The quiz has three modes: **Learn** (every question, explanation right after each), **Repeat mistakes**
 (only questions answered wrong or not yet done), and either an **Exam simulation** (with a pass mark) or a
@@ -148,6 +149,7 @@ Every quiz built afterwards offers the new language in its switcher, and `langua
 | `check.py <quiz> [--area X]` | checks the bank: integrity, citations, pictures, script, key/book item coverage, every topic asked at least `min_per_topic` times, no answer given away by its length, area caps, simulation size |
 | `usage.py [<project root>] [--session ID]` | tokens per phase (main, transcribe, write, review) of a run, read from its local Claude Code session logs; shares are an estimate |
 | `build.py <quiz>` | builds the single-file quiz from `template.html` and `lang/*.json`, with its search text (`description`) |
+| `qr.py <quiz folder>` or `qr.py <url> [out.png]` | QR code of the published link (`artifact` in `quiz.toml`), written to `<quiz>/qr.png` and printed to the terminal, so the quiz opens on a phone by scanning the screen |
 | `render_check.py <built.html>` | plays every mode and every screen language in headless Edge (with and without storage, no network) |
 
 `reference/` holds the prompts for page transcription, area writers and answer reviewers, the per-quiz
