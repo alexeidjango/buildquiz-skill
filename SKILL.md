@@ -1,12 +1,12 @@
 ---
 name: buildquiz
-description: Build a phone practice quiz (exam, test, school learning quiz; "kviz", "kolokvijum") from a folder of course materials (slides, old answer keys, scanned or photographed pages, docx/pptx), covering everything or only chosen topics, then check it, verify every answer independently and publish it as a private artifact. Screens in English, Serbian (Latin or Cyrillic) or Russian, switchable on the page. Also rebuilds an existing quiz with the latest engine. Use for /buildquiz, or when the user asks for a quiz, test, "kviz" or "kolokvijum" from sources.
+description: Build a phone practice quiz (exam, test, school learning quiz; "kviz", "kolokvijum") from a folder of course materials (slides, old answer keys, scanned or photographed pages, docx/pptx), covering everything or only chosen topics, then check it, verify every answer independently and publish it as an artifact, public unless the user says otherwise, with a QR code of its link. Screens in English, Serbian (Latin or Cyrillic) or Russian, switchable on the page. Also rebuilds an existing quiz with the latest engine. Use for /buildquiz, or when the user asks for a quiz, test, "kviz" or "kolokvijum" from sources.
 ---
 
 # /buildquiz
 
 Turns a folder of course materials into one verified, offline, single-file quiz that the user runs on a
-phone as a private artifact. Every quiz uses the same engine in `engine/` (next to this file): template,
+phone as an artifact, public unless the user says otherwise (anyone with the link opens it, no sign-in). Every quiz uses the same engine in `engine/` (next to this file): template,
 builder, checker, source reader, picture tool, render check and screen language files. Only the sources
 and the scope change.
 
@@ -203,17 +203,34 @@ switches through every screen language.
 
 ### 9. Publish
 New quiz: follow the Artifact tool's own instructions for a new page (its `quickstart` / design guidance),
-then publish `<quiz>/<output>` as a new private artifact with an `icon` (e.g. "quiz") and a one-line
+then publish `<quiz>/<output>` as a new artifact with an `icon` (e.g. "quiz") and a one-line
 `description`, and write the returned URL into `artifact` in `quiz.toml`. The built page already carries
 its search text (`<meta name="claude:search">`, from `description`).
+
+Visibility: public (anyone with the link), unless the user asked for a private or shared-only quiz.
+If the publishing tool can set the visibility, publish it as public. If it cannot (the claude-artifacts
+server publishes every new artifact private and cannot change that), tell the user in the report, right
+under the QR code: "Make it public: open the link on claude.ai → Share → public link". When the user says
+it is done, check it with `get_artifact` (`read` must be `public`); the link and the QR code stay the same.
+A private quiz still needs the QR code, and the user must be signed in on the phone to open it.
 Rebuild: first `read` the stored `artifact` URL with the Artifact tool (it refuses a publish to a URL this
 conversation has not read), then publish `<quiz>/<output>` with `url` set to it, so the phone link keeps
-working. Never publish over another quiz's URL.
+working. Never publish over another quiz's URL. With the claude-artifacts server: `get_artifact` first; if
+`read` is `public` (or `users`/`org`), pass it as `shared_live`, and with `public` also `artifact_title`, or
+the republish is refused. Don't change a rebuilt quiz's visibility; if it is not public, say so once.
 
 ### 10. Report
 Questions per area and in total (and the cap), pictures, everything marked `off_source`, `[illegible]`
 places, key/slide disagreements, judgment calls the user may want to check, the topics with the fewest
-questions (with `min_per_topic = 0`: the `NOTE terms:` lines of `check.py`), and the link. End the report
+questions (with `min_per_topic = 0`: the `NOTE terms:` lines of `check.py`), and the link with its QR code.
+
+QR code, after every publish (new quiz and rebuild), before anything else in the reply: run
+`python E/qr.py <quiz>` (writes `<quiz>/qr.png` from `artifact` in `quiz.toml` and prints the code as
+text). Command output is not shown to the user, so paste the printed code itself into your reply, in a
+fenced code block with nothing else in it, followed by the link, the PNG's full path and, if the quiz is
+not public yet, the one-line "Make it public" instruction from step 9. Also open the PNG on the screen
+(`Start-Process` / `open` / `xdg-open`) as a backup in case the terminal font distorts the blocks. Then
+the rest of the report. End the report
 with the output of `python E/usage.py` (tokens per phase and each phase's share; an estimate).
 
 ## Rebuild
